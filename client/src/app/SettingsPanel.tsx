@@ -151,7 +151,9 @@ function ModuleRow({
           {module.enabled ? 'ON' : 'OFF'}
         </button>
       </div>
-      {showForm && <ConfigForm module={module} onSaved={onChanged} />}
+      {showForm ? <ConfigForm module={module} onSaved={onChanged} /> : (
+        <div style={{ fontSize: 11, color: '#444466', marginTop: 6 }}>(No configuration needed)</div>
+      )}
     </div>
   );
 }
