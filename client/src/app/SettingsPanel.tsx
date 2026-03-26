@@ -71,7 +71,7 @@ function ConfigForm({
       }
     }
     await saveConfig(module.name, body);
-    await setEnabled(module.name, true);
+    if (!module.enabled) await setEnabled(module.name, true);
     onSaved();
   }
 
@@ -109,7 +109,7 @@ function ConfigForm({
         disabled={loading[module.name]}
         style={primaryButtonStyle}
       >
-        {loading[module.name] ? 'Saving...' : 'Save & Enable'}
+        {loading[module.name] ? 'Saving...' : module.enabled ? 'Save' : 'Save & Enable'}
       </button>
     </div>
   );
@@ -124,7 +124,7 @@ function ModuleRow({
 }) {
   const { setEnabled, loading } = useModuleConfig();
   const hasConfig = Object.keys(module.configSchema).length > 0;
-  const showForm = !module.enabled && hasConfig;
+  const showForm = hasConfig;
 
   async function toggle() {
     await setEnabled(module.name, !module.enabled);
