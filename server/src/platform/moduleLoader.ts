@@ -32,7 +32,7 @@ export class ModuleLoader {
 
     if (existing) {
       this.db.run(
-        `UPDATE modules SET display_name = ?, enabled = 1 WHERE name = ?`,
+        `UPDATE modules SET display_name = ? WHERE name = ?`,
         [definition.displayName, definition.name],
       );
     } else {

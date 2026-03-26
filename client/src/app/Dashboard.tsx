@@ -4,6 +4,7 @@ import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import type { ModuleInfo } from '../shared/types';
 import { getWidgetComponent } from './ModuleRegistry';
+import { SettingsPanel } from './SettingsPanel';
 
 const COLS = 12;
 const ROW_HEIGHT = 80;
@@ -30,13 +31,16 @@ function buildDefaultLayout(modules: ModuleInfo[]): Layout[] {
 }
 
 export function Dashboard(): JSX.Element {
-  const [modules, setModules] = useState<ModuleInfo[]>([]);
+  const [allModules, setAllModules] = useState<ModuleInfo[]>([]);
   const [layout, setLayout] = useState<Layout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [containerWidth, setContainerWidth] = useState(window.innerWidth - 32);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const enabledModules = allModules.filter((m) => m.enabled);
 
   // Track container width for responsive grid
   useEffect(() => {
@@ -50,72 +54,61 @@ export function Dashboard(): JSX.Element {
     return () => observer.disconnect();
   }, []);
 
-  // Fetch modules and layout on mount
-  useEffect(() => {
-    let cancelled = false;
+  const loadModules = useCallback(async (isInitial = false) => {
+    try {
+      if (isInitial) setLoading(true);
+      setError(null);
 
-    async function load() {
-      try {
-        setLoading(true);
-        setError(null);
+      const [modRes, layoutRes] = await Promise.all([
+        fetch('/api/modules'),
+        fetch('/api/dashboard/layout'),
+      ]);
 
-        const [modRes, layoutRes] = await Promise.all([
-          fetch('/api/modules'),
-          fetch('/api/dashboard/layout'),
-        ]);
-
-        if (!modRes.ok) {
-          throw new Error(`Failed to load modules: ${modRes.status} ${modRes.statusText}`);
-        }
-
-        const modData = (await modRes.json()) as ModuleInfo[];
-        const enabledMods = modData.filter((m) => m.enabled);
-
-        let savedLayout: Layout[] | null = null;
-        if (layoutRes.ok) {
-          try {
-            const raw = (await layoutRes.json()) as Layout[] | null;
-            if (Array.isArray(raw) && raw.length > 0) {
-              savedLayout = raw;
-            }
-          } catch {
-            savedLayout = null;
-          }
-        }
-
-        if (!cancelled) {
-          setModules(enabledMods);
-          if (savedLayout) {
-            // Merge saved layout with any new modules not yet in it
-            const savedIds = new Set(savedLayout.map((l) => l.i));
-            const newMods = enabledMods.filter((m) => !savedIds.has(m.name));
-            const newItems = buildDefaultLayout(newMods).map((item) => ({
-              ...item,
-              y: item.y + Math.max(...savedLayout!.map((l) => l.y + l.h), 0),
-            }));
-            setLayout([...savedLayout, ...newItems]);
-          } else {
-            setLayout(buildDefaultLayout(enabledMods));
-          }
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to reach the server. Is the backend running?'
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+      if (!modRes.ok) {
+        throw new Error(`Failed to load modules: ${modRes.status} ${modRes.statusText}`);
       }
-    }
 
-    void load();
-    return () => {
-      cancelled = true;
-    };
+      const modData = (await modRes.json()) as ModuleInfo[];
+      const enabledMods = modData.filter((m) => m.enabled);
+
+      let savedLayout: Layout[] | null = null;
+      if (layoutRes.ok) {
+        try {
+          const raw = (await layoutRes.json()) as Layout[] | null;
+          if (Array.isArray(raw) && raw.length > 0) {
+            savedLayout = raw;
+          }
+        } catch {
+          savedLayout = null;
+        }
+      }
+
+      setAllModules(modData);
+      if (savedLayout) {
+        const savedIds = new Set(savedLayout.map((l) => l.i));
+        const newMods = enabledMods.filter((m) => !savedIds.has(m.name));
+        const newItems = buildDefaultLayout(newMods).map((item) => ({
+          ...item,
+          y: item.y + Math.max(...savedLayout!.map((l) => l.y + l.h), 0),
+        }));
+        setLayout([...savedLayout, ...newItems]);
+      } else {
+        setLayout(buildDefaultLayout(enabledMods));
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach the server. Is the backend running?'
+      );
+    } finally {
+      if (isInitial) setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadModules(true);
+  }, [loadModules]);
 
   const handleLayoutChange = useCallback((newLayout: Layout[]) => {
     setLayout(newLayout);
@@ -156,56 +149,70 @@ export function Dashboard(): JSX.Element {
     );
   }
 
-  if (modules.length === 0) {
-    return (
-      <div style={styles.centered}>
-        <span style={{ color: '#6b6b8e' }}>No modules enabled.</span>
-      </div>
-    );
-  }
+  const gridContent = enabledModules.length === 0 ? (
+    <div style={{ ...styles.centered, flex: 1, height: 'auto' }}>
+      <span style={{ color: '#6b6b8e' }}>No modules enabled.</span>
+      <span style={{ color: '#444466', fontSize: 12, marginTop: 8 }}>Open Settings to enable modules.</span>
+    </div>
+  ) : (
+    <div style={styles.gridWrapper}>
+      <ReactGridLayout
+        layout={layout}
+        cols={COLS}
+        rowHeight={ROW_HEIGHT}
+        width={containerWidth - 32}
+        onLayoutChange={handleLayoutChange}
+        draggableHandle=".widget-drag-handle"
+        margin={[12, 12]}
+        containerPadding={[0, 0]}
+        isResizable
+        isDraggable
+      >
+        {enabledModules.map((mod) => {
+          const WidgetComponent = getWidgetComponent(mod.name);
+          const layoutItem = layout.find((l) => l.i === mod.name);
+          const w = layoutItem?.w ?? mod.widget.defaultWidth;
+          const h = layoutItem?.h ?? mod.widget.defaultHeight;
+
+          return (
+            <div key={mod.name} className="rgl-item">
+              {WidgetComponent ? (
+                <WidgetComponent
+                  moduleInfo={mod}
+                  width={w * (containerWidth / COLS)}
+                  height={h * ROW_HEIGHT}
+                />
+              ) : (
+                <div style={styles.unknownWidget}>
+                  <span style={{ color: '#6b6b8e' }}>Unknown module: {mod.name}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </ReactGridLayout>
+    </div>
+  );
 
   return (
     <div ref={containerRef} style={styles.dashboardContainer}>
       <div style={styles.header}>
         <span style={styles.headerTitle}>Developer Matrix</span>
-      </div>
-      <div style={styles.gridWrapper}>
-        <ReactGridLayout
-          layout={layout}
-          cols={COLS}
-          rowHeight={ROW_HEIGHT}
-          width={containerWidth - 32}
-          onLayoutChange={handleLayoutChange}
-          draggableHandle=".widget-drag-handle"
-          margin={[12, 12]}
-          containerPadding={[0, 0]}
-          isResizable
-          isDraggable
+        <button
+          onClick={() => setSettingsOpen(true)}
+          style={styles.settingsButton}
+          title="Module settings"
         >
-          {modules.map((mod) => {
-            const WidgetComponent = getWidgetComponent(mod.name);
-            const layoutItem = layout.find((l) => l.i === mod.name);
-            const w = layoutItem?.w ?? mod.widget.defaultWidth;
-            const h = layoutItem?.h ?? mod.widget.defaultHeight;
-
-            return (
-              <div key={mod.name} className="rgl-item">
-                {WidgetComponent ? (
-                  <WidgetComponent
-                    moduleInfo={mod}
-                    width={w * (containerWidth / COLS)}
-                    height={h * ROW_HEIGHT}
-                  />
-                ) : (
-                  <div style={styles.unknownWidget}>
-                    <span style={{ color: '#6b6b8e' }}>Unknown module: {mod.name}</span>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </ReactGridLayout>
+          ⚙ Settings
+        </button>
       </div>
+      {gridContent}
+      <SettingsPanel
+        open={settingsOpen}
+        modules={allModules}
+        onClose={() => setSettingsOpen(false)}
+        onModulesChanged={() => void loadModules(false)}
+      />
     </div>
   );
 }
@@ -223,7 +230,19 @@ const styles: Record<string, React.CSSProperties> = {
     borderBottom: '1px solid #1e1e3a',
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
     flexShrink: 0,
+  },
+  settingsButton: {
+    background: 'none',
+    border: '1px solid #2a2a5a',
+    borderRadius: 6,
+    color: '#6666aa',
+    fontSize: 13,
+    padding: '5px 12px',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    letterSpacing: '0.03em',
   },
   headerTitle: {
     fontWeight: 700,

@@ -35,15 +35,44 @@ function main() {
 
   // GET /api/modules — list all registered modules
   app.get('/api/modules', (_req, res) => {
-    const modules = moduleLoader.getAll().map(({ definition }) => ({
-      name: definition.name,
-      displayName: definition.displayName,
-      version: definition.version,
-      widget: definition.widget,
-      configSchema: definition.configSchema,
-      hasPoll: Boolean(definition.poll),
-    }));
+    const modules = moduleLoader.getAll().map(({ definition }) => {
+      const row = db.queryOne<{ enabled: number }>(
+        `SELECT enabled FROM modules WHERE name = ?`,
+        [definition.name],
+      );
+      return {
+        name: definition.name,
+        displayName: definition.displayName,
+        version: definition.version,
+        widget: definition.widget,
+        configSchema: definition.configSchema,
+        hasPoll: Boolean(definition.poll),
+        enabled: row ? row.enabled === 1 : true,
+      };
+    });
     res.json(modules);
+  });
+
+  // PUT /api/modules/:name/enabled — toggle a module on or off
+  app.put('/api/modules/:name/enabled', (req, res) => {
+    const entry = moduleLoader.get(req.params.name);
+    if (!entry) {
+      res.status(404).json({ error: 'Module not found' });
+      return;
+    }
+
+    const { enabled } = req.body as { enabled: boolean };
+    if (typeof enabled !== 'boolean') {
+      res.status(400).json({ error: 'enabled must be a boolean' });
+      return;
+    }
+
+    try {
+      db.run(`UPDATE modules SET enabled = ? WHERE name = ?`, [enabled ? 1 : 0, req.params.name]);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Internal server error' });
+    }
   });
 
   // GET /api/modules/:name/config — list config keys, redact secrets
