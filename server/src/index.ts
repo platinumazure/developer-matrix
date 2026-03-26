@@ -148,12 +148,12 @@ function main() {
   // GET /api/dashboard/layout
   app.get('/api/dashboard/layout', (_req, res) => {
     try {
-      const row = db.queryOne(`SELECT * FROM dashboard_layout WHERE id = 'default'`);
+      const row = db.queryOne<{ layout: string }>(`SELECT layout FROM dashboard_layout WHERE id = 'default'`);
       if (!row) {
-        res.json({ layout: '{}' });
+        res.json(null);
         return;
       }
-      res.json(row);
+      res.json(JSON.parse(row.layout));
     } catch (err) {
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -162,7 +162,7 @@ function main() {
   // PUT /api/dashboard/layout
   app.put('/api/dashboard/layout', (req, res) => {
     try {
-      const { layout } = req.body as { layout: string };
+      const layout = JSON.stringify(req.body);
       const now = new Date().toISOString();
 
       const existing = db.queryOne(`SELECT 1 FROM dashboard_layout WHERE id = 'default'`);
