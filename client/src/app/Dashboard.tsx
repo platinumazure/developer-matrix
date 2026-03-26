@@ -197,7 +197,10 @@ export function Dashboard(): JSX.Element {
   return (
     <div ref={containerRef} style={styles.dashboardContainer}>
       <div style={styles.header}>
-        <span style={styles.headerTitle}>Developer Matrix</span>
+        <div style={styles.headerTitleGroup}>
+          <span style={styles.headerTitle}>Developer Matrix</span>
+          <span style={styles.headerSubtitle}>Your Unified Developer Command Center</span>
+        </div>
         <button
           onClick={() => setSettingsOpen(true)}
           style={styles.settingsButton}
@@ -242,6 +245,17 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '5px 12px',
     cursor: 'pointer',
     fontFamily: 'inherit',
+    letterSpacing: '0.03em',
+  },
+  headerTitleGroup: {
+    display: 'flex',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerSubtitle: {
+    fontSize: '13px',
+    color: '#6b6b9e',
     letterSpacing: '0.03em',
   },
   headerTitle: {
