@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ModuleInfo } from '../shared/types';
 import { useModuleConfig } from './useModuleConfig';
 
@@ -157,17 +157,31 @@ function ModuleRow({
 }
 
 export function SettingsPanel({ open, modules, onClose, onModulesChanged }: Props) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleMouseDown(e: MouseEvent) {
+      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    }
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => document.removeEventListener('mousedown', handleMouseDown);
+  }, [open, onClose]);
+
   return (
     <>
       {open && (
         <div
-          onClick={onClose}
           style={{
             position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 99,
+            pointerEvents: 'none',
           }}
         />
       )}
       <div
+        ref={panelRef}
         style={{
           position: 'fixed',
           top: 0,
