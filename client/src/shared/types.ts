@@ -50,6 +50,7 @@ export interface InputRequest {
   prompt: string;
   context?: string;
   type?: 'request-input' | 'permission-request';
+  toolName?: string;
 }
 
 // GitHub PR types

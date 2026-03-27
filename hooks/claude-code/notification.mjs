@@ -238,6 +238,7 @@ if (hookEventName === 'PermissionRequest') {
     log(`PermissionRequest starting submitAndPoll for tool=${toolName}`);
     const result = await submitAndPoll('permission-request', {
       sessionId,
+      toolName,
       prompt: `Allow ${toolName}?`,
       context: toolInput ? JSON.stringify(toolInput, null, 2) : cwd,
     });

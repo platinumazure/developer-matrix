@@ -13,6 +13,19 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // For permission requests, parse the context JSON to extract description + command.
+  let permContext: { description?: string; command?: string } | null = null;
+  if (request.type === 'permission-request' && request.context) {
+    try {
+      const parsed = JSON.parse(request.context) as unknown;
+      if (parsed && typeof parsed === 'object') {
+        permContext = parsed as { description?: string; command?: string };
+      }
+    } catch {
+      // not JSON — fall back to raw display below
+    }
+  }
+
   // Auto-focus when the prompt appears
   useEffect(() => {
     textareaRef.current?.focus();
@@ -64,15 +77,42 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
           flexShrink: 0,
         }}>?</span>
         <span style={{ fontSize: '12px', fontWeight: 700, color: theme.accentAmber, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          {request.type === 'permission-request' ? 'Permission Request' : 'Input Requested'}
+          {request.type === 'permission-request'
+            ? `Permission Request${request.toolName ? ` (${request.toolName})` : ''}`
+            : 'Input Requested'}
         </span>
       </div>
 
-      <div style={{ fontSize: '13px', color: theme.textSecondary, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-        {request.prompt}
-      </div>
+      {request.type !== 'permission-request' && (
+        <div style={{ fontSize: '13px', color: theme.textSecondary, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+          {request.prompt}
+        </div>
+      )}
 
-      {request.context && (
+      {request.type === 'permission-request' && permContext ? (
+        <>
+          {permContext.description && (
+            <div style={{ fontSize: '13px', color: theme.textSecondary, lineHeight: 1.5 }}>
+              {permContext.description}
+            </div>
+          )}
+          {permContext.command && (
+            <pre style={{
+              fontSize: '12px',
+              color: theme.textPrimary,
+              background: theme.bgCodeBlock,
+              borderRadius: '4px',
+              padding: '8px 10px',
+              overflow: 'auto',
+              maxHeight: 140,
+              fontFamily: 'monospace',
+              margin: 0,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-all',
+            }}>{permContext.command}</pre>
+          )}
+        </>
+      ) : request.context && (
         <pre style={{
           fontSize: '11px',
           color: theme.textSubdued,
@@ -96,7 +136,7 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
               style={{
                 flex: 1,
                 padding: '7px 0',
-                background: decision === 'allow' ? theme.accentGreen : theme.accentRed,
+                background: decision === 'allow' ? theme.accentGreenBtn : theme.accentRedBtn,
                 color: '#fff',
                 border: 'none',
                 borderRadius: '5px',
