@@ -52,7 +52,7 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
       if (existing) {
         ctx.db.run(
           `UPDATE mod_agent_tracker_sessions
-           SET agent_type = ?, display_name = ?, cwd = ?, last_activity_at = ?, metadata = ?
+           SET agent_type = ?, display_name = ?, cwd = ?, status = 'active', last_activity_at = ?, metadata = ?
            WHERE id = ?`,
           [
             agentType,
@@ -164,8 +164,8 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
 
       const commandId = ctx.commandBus.submit('agent-tracker', type, payload);
 
-      if (type === 'request-input') {
-        ctx.sse.emit('input-requested', { commandId, ...(payload as Record<string, unknown>) });
+      if (type === 'request-input' || type === 'permission-request') {
+        ctx.sse.emit('input-requested', { type, commandId, ...(payload as Record<string, unknown>) });
       }
 
       res.status(201).json({ commandId });

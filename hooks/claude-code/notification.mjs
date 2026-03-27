@@ -5,7 +5,6 @@
 //   SessionStart      — upsert session (create)
 //   PreToolUse        — activity heartbeat (async)
 //   PostToolUse       — activity heartbeat (async)
-//   Notification      — blocks for user input via command bus
 //   PermissionRequest — blocks for user permission decision via command bus
 //   Stop              — mark session stopped
 //   SessionEnd        — delete session
@@ -19,9 +18,14 @@
 //   DEVELOPER_MATRIX_POLL_INTERVAL — ms between polls (default: 2000)
 //   DEVELOPER_MATRIX_POLL_TIMEOUT  — ms before giving up on input (default: 300000)
 
-import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+const LOG_FILE = join(tmpdir(), 'dm-hook.log');
+function log(msg) {
+  appendFileSync(LOG_FILE, `[${new Date().toISOString()}] ${msg}\n`);
+}
 
 const MATRIX_URL = process.env.DEVELOPER_MATRIX_URL ?? 'http://localhost:3001';
 const POLL_INTERVAL = parseInt(process.env.DEVELOPER_MATRIX_POLL_INTERVAL ?? '2000', 10);
@@ -40,6 +44,8 @@ const hookEventName = payload.hook_event_name ?? '';
 const sessionId = payload.session_id ?? '';
 const message = payload.message ?? '';
 const cwd = payload.cwd ?? '';
+
+log(`${hookEventName || '(no event)'} session=${sessionId.slice(0, 8)} tool=${payload.tool_name ?? ''} cwd=${cwd}`);
 
 if (!sessionId) process.exit(0);
 
@@ -113,13 +119,24 @@ async function cancelStaleCommand() {
 // ── Poll for command result ───────────────────────────────────────────────────
 
 async function pollCommand(commandId) {
+  log(`pollCommand start commandId=${commandId} timeout=${POLL_TIMEOUT}ms`);
   const deadline = Date.now() + POLL_TIMEOUT;
+  let iteration = 0;
   while (Date.now() < deadline) {
-    const cmd = await get(`/api/modules/agent-tracker/commands/${commandId}`);
+    iteration++;
+    let cmd;
+    try {
+      cmd = await get(`/api/modules/agent-tracker/commands/${commandId}`);
+    } catch (err) {
+      log(`pollCommand get error iteration=${iteration} err=${err}`);
+      break;
+    }
+    log(`pollCommand iteration=${iteration} status=${cmd?.status ?? 'null'}`);
     if (!cmd) break;
 
     if (cmd.status === 'completed') {
       rmSync(pendingCmdFile, { force: true });
+      log(`pollCommand completed result=${JSON.stringify(cmd.result)}`);
       return { status: 'completed', result: cmd.result };
     }
     if (cmd.status === 'failed') {
@@ -135,6 +152,7 @@ async function pollCommand(commandId) {
   }
 
   // Timed out
+  log(`pollCommand timed out after ${iteration} iterations`);
   await post(`/api/modules/agent-tracker/commands/${commandId}/cancel`, {}).catch(() => null);
   rmSync(pendingCmdFile, { force: true });
   return { status: 'timeout' };
@@ -147,6 +165,7 @@ async function submitAndPoll(type, commandPayload) {
     type,
     payload: commandPayload,
   });
+  log(`submitAndPoll type=${type} response=${JSON.stringify(data)}`);
   if (!data?.commandId) return null;
 
   writeFileSync(pendingCmdFile, data.commandId, 'utf8');
@@ -155,12 +174,19 @@ async function submitAndPoll(type, commandPayload) {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
-if (!(await isServerUp())) {
+const serverUp = await isServerUp();
+log(`serverUp=${serverUp}`);
+if (!serverUp) {
   rmSync(pendingCmdFile, { force: true });
   process.exit(0);
 }
 
-await cancelStaleCommand();
+// Only cancel stale commands on clean session boundaries. PreToolUse/PostToolUse/
+// PermissionRequest fire concurrently and must not cancel each other.
+const shouldCancelStale = hookEventName === 'SessionStart' || hookEventName === 'Stop' || hookEventName === 'SessionEnd';
+if (shouldCancelStale) {
+  await cancelStaleCommand();
+}
 
 // Upsert session on every event so sessions are created even if SessionStart
 // was missed (e.g. hooks added after the session started).
@@ -202,42 +228,35 @@ if (hookEventName === 'PreToolUse' || hookEventName === 'PostToolUse') {
   process.exit(0);
 }
 
-// Notification — block for user input, write response to stdout
-if (hookEventName === 'Notification') {
-  const result = await submitAndPoll('request-input', {
-    sessionId,
-    prompt: message || payload.message || '',
-    context: { cwd, hookPayload: payload },
-  });
-
-  if (result?.status === 'completed') {
-    const userInput = result.result?.userInput ?? '';
-    process.stdout.write(String(userInput));
-  }
-  process.exit(0);
-}
-
 // PermissionRequest — block for user decision, return as hookSpecificOutput
 if (hookEventName === 'PermissionRequest') {
-  const toolName = payload.tool_name ?? '';
-  const toolInput = payload.tool_input ?? {};
+  try {
+    const toolName = payload.tool_name ?? '';
+    const toolInput = payload.tool_input ?? {};
 
-  const result = await submitAndPoll('permission-request', {
-    sessionId,
-    prompt: `Allow ${toolName}?`,
-    toolName,
-    toolInput,
-    context: { cwd, hookPayload: payload },
-  });
+    log(`PermissionRequest starting submitAndPoll for tool=${toolName}`);
+    const result = await submitAndPoll('permission-request', {
+      sessionId,
+      prompt: `Allow ${toolName}?`,
+      context: toolInput ? JSON.stringify(toolInput, null, 2) : cwd,
+    });
 
-  if (result?.status === 'completed') {
-    const decision = result.result?.decision ?? 'ask';
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PermissionRequest',
-        permissionDecision: decision,
-      },
-    }));
+    log(`PermissionRequest submitAndPoll returned status=${result?.status}`);
+    if (result?.status === 'completed') {
+      const resultData = typeof result.result === 'string' ? JSON.parse(result.result) : result.result;
+      const raw = String(resultData?.userInput ?? resultData?.decision ?? '').toLowerCase().trim();
+      const decision = ['allow', 'deny', 'ask'].includes(raw) ? raw
+        : ['yes', 'y', 'ok', 'sure', 'approve', 'permitted'].includes(raw) ? 'allow'
+        : ['no', 'n', 'block', 'reject', 'deny'].includes(raw) ? 'deny'
+        : 'ask';
+      log(`PermissionRequest decision=${decision} (raw=${raw})`);
+      const output = decision === 'deny'
+        ? { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'Denied via Developer Matrix', interrupt: false } } }
+        : { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } };
+      process.stdout.write(JSON.stringify(output));
+    }
+  } catch (err) {
+    log(`PermissionRequest error: ${err}`);
   }
   process.exit(0);
 }

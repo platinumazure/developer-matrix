@@ -49,6 +49,7 @@ export interface InputRequest {
   sessionId: string;
   prompt: string;
   context?: string;
+  type?: 'request-input' | 'permission-request';
 }
 
 // GitHub PR types

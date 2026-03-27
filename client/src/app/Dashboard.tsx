@@ -59,7 +59,7 @@ export function Dashboard(): JSX.Element {
   const loadModules = useCallback(async (isInitial = false) => {
     try {
       if (isInitial) setLoading(true);
-      setError(null);
+      if (isInitial) setError(null);
 
       const [modRes, layoutRes] = await Promise.all([
         fetch('/api/modules'),
@@ -98,11 +98,13 @@ export function Dashboard(): JSX.Element {
         setLayout(buildDefaultLayout(enabledMods));
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to reach the server. Is the backend running?'
-      );
+      if (isInitial) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach the server. Is the backend running?'
+        );
+      }
     } finally {
       if (isInitial) setLoading(false);
     }

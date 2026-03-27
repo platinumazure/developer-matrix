@@ -64,7 +64,7 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
           flexShrink: 0,
         }}>?</span>
         <span style={{ fontSize: '12px', fontWeight: 700, color: theme.accentAmber, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          Input Requested
+          {request.type === 'permission-request' ? 'Permission Request' : 'Input Requested'}
         </span>
       </div>
 
@@ -88,50 +88,77 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
         }}>{request.context}</pre>
       )}
 
-      <textarea
-        ref={textareaRef}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={handleKeyDown}
-        placeholder="Type your response… (Ctrl+Enter to send)"
-        style={{
-          width: '100%',
-          background: theme.bgInput,
-          border: `1px solid ${theme.borderStd}`,
-          borderRadius: '4px',
-          color: theme.textPrimary,
-          fontFamily: 'system-ui, sans-serif',
-          fontSize: '13px',
-          padding: '8px',
-          resize: 'vertical',
-          outline: 'none',
-          lineHeight: 1.5,
-        }}
-        rows={3}
-        disabled={sending}
-      />
-
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: '11px', color: theme.textHint }}>Ctrl+Enter to send</span>
-        <button
-          style={{
-            padding: '6px 16px',
-            background: theme.accentAmber,
-            color: theme.bgPage,
-            border: 'none',
-            borderRadius: '5px',
-            fontSize: '13px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            transition: 'opacity 0.15s',
-            opacity: sending || !value.trim() ? 0.5 : 1,
-          }}
-          onClick={() => void handleSend()}
-          disabled={sending || !value.trim()}
-        >
-          {sending ? 'Sending…' : 'Send'}
-        </button>
-      </div>
+      {request.type === 'permission-request' ? (
+        <div style={{ display: 'flex', gap: '8px' }}>
+          {(['allow', 'deny'] as const).map((decision) => (
+            <button
+              key={decision}
+              style={{
+                flex: 1,
+                padding: '7px 0',
+                background: decision === 'allow' ? theme.accentGreen : theme.accentRed,
+                color: '#fff',
+                border: 'none',
+                borderRadius: '5px',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: sending ? 'not-allowed' : 'pointer',
+                opacity: sending ? 0.5 : 1,
+              }}
+              onClick={() => { setSending(true); onRespond(request.commandId, decision); }}
+              disabled={sending}
+            >
+              {decision === 'allow' ? 'Allow' : 'Deny'}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <textarea
+            ref={textareaRef}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Type your response… (Ctrl+Enter to send)"
+            style={{
+              width: '100%',
+              background: theme.bgInput,
+              border: `1px solid ${theme.borderStd}`,
+              borderRadius: '4px',
+              color: theme.textPrimary,
+              fontFamily: 'system-ui, sans-serif',
+              fontSize: '13px',
+              padding: '8px',
+              resize: 'vertical',
+              outline: 'none',
+              lineHeight: 1.5,
+            }}
+            rows={3}
+            disabled={sending}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '11px', color: theme.textHint }}>Ctrl+Enter to send</span>
+            <button
+              style={{
+                padding: '6px 16px',
+                background: theme.accentAmber,
+                color: theme.bgPage,
+                border: 'none',
+                borderRadius: '5px',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'opacity 0.15s',
+                opacity: sending || !value.trim() ? 0.5 : 1,
+              }}
+              onClick={() => void handleSend()}
+              disabled={sending || !value.trim()}
+            >
+              {sending ? 'Sending…' : 'Send'}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
