@@ -14,6 +14,36 @@ interface SessionRow {
 }
 
 export function registerRoutes(router: Router, ctx: ModuleContext): void {
+  // Track pending permission-request commands per session. When PostToolUse fires
+  // after the tool executes, any still-pending permission command means the user
+  // responded via the terminal (not DM), so we auto-cancel it to dismiss the prompt.
+  const pendingPermissionsBySession = new Map<string, string>(); // sessionId → commandId
+  const permissionCommandSession = new Map<string, string>();    // commandId → sessionId
+
+  function trackPermission(sessionId: string, commandId: string): void {
+    pendingPermissionsBySession.set(sessionId, commandId);
+    permissionCommandSession.set(commandId, sessionId);
+  }
+
+  function untrackPermission(commandId: string): void {
+    const sessionId = permissionCommandSession.get(commandId);
+    if (sessionId) {
+      pendingPermissionsBySession.delete(sessionId);
+      permissionCommandSession.delete(commandId);
+    }
+  }
+
+  function cancelPermissionForSession(sessionId: string): void {
+    const commandId = pendingPermissionsBySession.get(sessionId);
+    if (!commandId) return;
+    const cmd = ctx.commandBus.getCommand(commandId);
+    if (cmd?.status === 'pending') {
+      ctx.commandBus.cancel(commandId);
+      ctx.sse.emit('input-cancelled', { commandId });
+    }
+    untrackPermission(commandId);
+  }
+
   // GET /sessions
   router.get('/sessions', (_req, res) => {
     try {
@@ -122,6 +152,14 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
         [id],
       );
       ctx.sse.emit('session-updated', session);
+
+      // PostToolUse fires after the tool executes (after permission was decided).
+      // If a permission-request command is still pending at this point, the user
+      // responded via the terminal rather than Developer Matrix — cancel it.
+      if (req.body.hookEvent === 'PostToolUse') {
+        cancelPermissionForSession(id);
+      }
+
       res.json(session);
     } catch (err) {
       ctx.logger.error('PATCH /sessions/:id failed', err);
@@ -168,6 +206,11 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
         ctx.sse.emit('input-requested', { type, commandId, ...(payload as Record<string, unknown>) });
       }
 
+      if (type === 'permission-request') {
+        const sessionId = (payload as Record<string, unknown>)?.sessionId as string | undefined;
+        if (sessionId) trackPermission(sessionId, commandId);
+      }
+
       res.status(201).json({ commandId });
     } catch (err) {
       ctx.logger.error('POST /commands failed', err);
@@ -210,6 +253,7 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
       }
 
       ctx.commandBus.cancel(id);
+      untrackPermission(id);
       ctx.sse.emit('input-cancelled', { commandId: id });
       res.status(200).json({ ok: true });
     } catch (err) {
@@ -231,6 +275,7 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
       }
 
       ctx.commandBus.complete(id, { userInput: response });
+      untrackPermission(id);
       ctx.sse.emit('input-responded', { commandId: id });
       res.status(200).json({ ok: true });
     } catch (err) {
