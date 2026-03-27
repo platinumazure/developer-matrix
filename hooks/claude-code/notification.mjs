@@ -98,18 +98,38 @@ function sleep(ms) {
 }
 
 // ── Stale command cancellation ────────────────────────────────────────────────
-// If the user responded directly in Claude Code, a previous Notification/
-// PermissionRequest hook may have left a pending command in the database.
-// Cancel it now so the dashboard dismisses the input prompt.
+// If the user responded directly in Claude Code, a previous PermissionRequest
+// hook may have left a pending command in the database. Cancel it now so the
+// dashboard dismisses the input prompt.
+//
+// The file format is "commandId:pid". We check if the pid is still alive before
+// cancelling — if the PermissionRequest hook is still polling (same pid, process
+// alive), we skip so concurrent hooks don't cancel each other.
+
+function isProcessAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function cancelStaleCommand() {
   if (!existsSync(pendingCmdFile)) return;
-  let staleId;
+  let content;
   try {
-    staleId = readFileSync(pendingCmdFile, 'utf8').trim();
+    content = readFileSync(pendingCmdFile, 'utf8').trim();
   } catch {
-    // ignore
+    return;
   }
+  const colonIdx = content.indexOf(':');
+  const staleId = colonIdx >= 0 ? content.slice(0, colonIdx) : content;
+  const pid = colonIdx >= 0 ? parseInt(content.slice(colonIdx + 1), 10) : NaN;
+
+  // If the hook process that wrote this file is still alive, it's still polling — don't cancel.
+  if (pid && isProcessAlive(pid)) return;
+
   rmSync(pendingCmdFile, { force: true });
   if (staleId) {
     await post(`/api/modules/agent-tracker/commands/${staleId}/cancel`, {}).catch(() => null);
@@ -168,7 +188,7 @@ async function submitAndPoll(type, commandPayload) {
   log(`submitAndPoll type=${type} response=${JSON.stringify(data)}`);
   if (!data?.commandId) return null;
 
-  writeFileSync(pendingCmdFile, data.commandId, 'utf8');
+  writeFileSync(pendingCmdFile, `${data.commandId}:${process.pid}`, 'utf8');
   return pollCommand(data.commandId);
 }
 
@@ -181,9 +201,10 @@ if (!serverUp) {
   process.exit(0);
 }
 
-// Only cancel stale commands on clean session boundaries. PreToolUse/PostToolUse/
-// PermissionRequest fire concurrently and must not cancel each other.
-const shouldCancelStale = hookEventName === 'SessionStart' || hookEventName === 'Stop' || hookEventName === 'SessionEnd';
+// Cancel stale commands on all non-permission events. The PID check inside
+// cancelStaleCommand ensures we don't cancel a PermissionRequest whose hook
+// process is still alive (i.e. still polling Developer Matrix).
+const shouldCancelStale = hookEventName !== 'PermissionRequest';
 if (shouldCancelStale) {
   await cancelStaleCommand();
 }
