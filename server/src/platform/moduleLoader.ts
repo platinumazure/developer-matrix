@@ -58,6 +58,8 @@ export class ModuleLoader {
     const schedulerHandle = this.scheduler.registerModule(definition, ctx);
     ctx.scheduler = schedulerHandle;
 
+    definition.onStart?.(ctx);
+
     this.modules.set(definition.name, { definition, ctx });
   }
 

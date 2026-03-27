@@ -10,6 +10,9 @@ export const agentTrackerModule: ModuleDefinition = {
   widget: { minWidth: 3, minHeight: 4, defaultWidth: 4, defaultHeight: 6 },
   configSchema: {},
   registerMigrations: () => migrations,
+  onStart(ctx) {
+    ctx.db.run(`DELETE FROM mod_agent_tracker_sessions`);
+  },
   registerRoutes(router, ctx) {
     registerRoutes(router, ctx);
   },

@@ -71,6 +71,7 @@ export interface ModuleDefinition {
   configSchema: Record<string, unknown>;
   registerRoutes(router: Router, ctx: ModuleContext): void;
   registerMigrations(): Migration[];
+  onStart?(ctx: ModuleContext): void;
   poll?: {
     defaultIntervalMs: number;
     handler(ctx: ModuleContext): Promise<void>;
