@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTheme } from '../app/ThemeContext';
 
 interface WidgetFrameProps {
   title: string;
@@ -8,6 +9,8 @@ interface WidgetFrameProps {
 }
 
 export function WidgetFrame({ title, children, className, headerActions }: WidgetFrameProps): JSX.Element {
+  const { theme } = useTheme();
+
   return (
     <div
       className={className}
@@ -15,7 +18,7 @@ export function WidgetFrame({ title, children, className, headerActions }: Widge
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
-        background: '#1e1e2e',
+        background: theme.bgWidget,
         borderRadius: '8px',
         overflow: 'hidden',
         fontFamily: 'system-ui, sans-serif',
@@ -28,8 +31,8 @@ export function WidgetFrame({ title, children, className, headerActions }: Widge
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '10px 14px',
-          background: '#16213e',
-          borderBottom: '1px solid #2a2a4a',
+          background: theme.bgCard,
+          borderBottom: `1px solid ${theme.borderStd}`,
           flexShrink: 0,
           minHeight: '42px',
         }}
@@ -40,7 +43,7 @@ export function WidgetFrame({ title, children, className, headerActions }: Widge
             fontSize: '13px',
             letterSpacing: '0.04em',
             textTransform: 'uppercase',
-            color: '#a0a0c0',
+            color: theme.textMuted,
           }}
         >
           {title}

@@ -5,6 +5,7 @@ import 'react-resizable/css/styles.css';
 import type { ModuleInfo } from '../shared/types';
 import { getWidgetComponent } from './ModuleRegistry';
 import { SettingsPanel } from './SettingsPanel';
+import { useTheme } from './ThemeContext';
 
 const COLS = 12;
 const ROW_HEIGHT = 80;
@@ -31,6 +32,7 @@ function buildDefaultLayout(modules: ModuleInfo[]): Layout[] {
 }
 
 export function Dashboard(): JSX.Element {
+  const { theme, themeMode, toggleTheme } = useTheme();
   const [allModules, setAllModules] = useState<ModuleInfo[]>([]);
   const [layout, setLayout] = useState<Layout[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,22 +126,47 @@ export function Dashboard(): JSX.Element {
 
   if (loading) {
     return (
-      <div style={styles.centered}>
-        <div style={styles.spinner} />
-        <span style={{ marginTop: 16, color: '#a0a0c0' }}>Loading modules…</span>
+      <div style={{ ...styles.centered, background: theme.bgPage }}>
+        <div style={{
+          width: 32,
+          height: 32,
+          border: `3px solid ${theme.spinnerTrack}`,
+          borderTopColor: theme.accentBlue,
+          borderRadius: '50%',
+          animation: 'spin 0.8s linear infinite',
+        }} />
+        <span style={{ marginTop: 16, color: theme.textMuted }}>Loading modules…</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div style={styles.centered}>
-        <div style={styles.errorBox}>
+      <div style={{ ...styles.centered, background: theme.bgPage }}>
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '32px',
+          background: theme.bgWidget,
+          borderRadius: '12px',
+          border: `1px solid ${theme.accentRed}44`,
+          maxWidth: 400,
+        }}>
           <span style={{ fontSize: 24, marginBottom: 8 }}>⚠</span>
-          <span style={{ color: '#ff6b6b', fontWeight: 600 }}>Connection Error</span>
-          <span style={{ color: '#a0a0c0', marginTop: 6, textAlign: 'center' }}>{error}</span>
+          <span style={{ color: theme.accentRed, fontWeight: 600 }}>Connection Error</span>
+          <span style={{ color: theme.textMuted, marginTop: 6, textAlign: 'center' }}>{error}</span>
           <button
-            style={styles.retryButton}
+            style={{
+              marginTop: 12,
+              padding: '8px 24px',
+              background: theme.borderStd,
+              color: theme.textPrimary,
+              border: 'none',
+              borderRadius: '6px',
+              fontSize: '14px',
+            }}
             onClick={() => window.location.reload()}
           >
             Retry
@@ -151,8 +178,8 @@ export function Dashboard(): JSX.Element {
 
   const gridContent = enabledModules.length === 0 ? (
     <div style={{ ...styles.centered, flex: 1, height: 'auto' }}>
-      <span style={{ color: '#6b6b8e' }}>No modules enabled.</span>
-      <span style={{ color: '#444466', fontSize: 12, marginTop: 8 }}>Open Settings to enable modules.</span>
+      <span style={{ color: theme.textSubdued }}>No modules enabled.</span>
+      <span style={{ color: theme.textHint, fontSize: 12, marginTop: 8 }}>Open Settings to enable modules.</span>
     </div>
   ) : (
     <div style={styles.gridWrapper}>
@@ -184,7 +211,7 @@ export function Dashboard(): JSX.Element {
                 />
               ) : (
                 <div style={styles.unknownWidget}>
-                  <span style={{ color: '#6b6b8e' }}>Unknown module: {mod.name}</span>
+                  <span style={{ color: theme.textSubdued }}>Unknown module: {mod.name}</span>
                 </div>
               )}
             </div>
@@ -195,19 +222,48 @@ export function Dashboard(): JSX.Element {
   );
 
   return (
-    <div ref={containerRef} style={styles.dashboardContainer}>
-      <div style={styles.header}>
+    <div ref={containerRef} style={{ ...styles.dashboardContainer, background: theme.bgPage }}>
+      <div style={{ ...styles.header, background: theme.bgHeader, borderBottomColor: theme.borderSubtle }}>
         <div style={styles.headerTitleGroup}>
-          <span style={styles.headerTitle}>Developer Matrix</span>
-          <span style={styles.headerSubtitle}>Your Unified Developer Command Center</span>
+          <span style={{ ...styles.headerTitle, color: theme.accentBlue }}>Developer Matrix</span>
+          <span style={{ ...styles.headerSubtitle, color: theme.textSubdued }}>Your Unified Developer Command Center</span>
         </div>
-        <button
-          onClick={() => setSettingsOpen(true)}
-          style={styles.settingsButton}
-          title="Module settings"
-        >
-          ⚙ Settings
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            onClick={toggleTheme}
+            style={{
+              background: 'none',
+              border: `1px solid ${theme.borderStd}`,
+              borderRadius: 6,
+              color: theme.textMuted,
+              fontSize: 15,
+              padding: '5px 10px',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              lineHeight: 1,
+            }}
+            title={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {themeMode === 'dark' ? '☀' : '☾'}
+          </button>
+          <button
+            onClick={() => setSettingsOpen(true)}
+            style={{
+              background: 'none',
+              border: `1px solid ${theme.borderStd}`,
+              borderRadius: 6,
+              color: theme.textSubdued,
+              fontSize: 13,
+              padding: '5px 12px',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              letterSpacing: '0.03em',
+            }}
+            title="Module settings"
+          >
+            ⚙ Settings
+          </button>
+        </div>
       </div>
       {gridContent}
       <SettingsPanel
@@ -223,29 +279,16 @@ export function Dashboard(): JSX.Element {
 const styles: Record<string, React.CSSProperties> = {
   dashboardContainer: {
     minHeight: '100vh',
-    background: '#0f0f1a',
     display: 'flex',
     flexDirection: 'column',
   },
   header: {
     padding: '12px 24px',
-    background: '#0d0d1a',
-    borderBottom: '1px solid #1e1e3a',
+    borderBottom: '1px solid',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexShrink: 0,
-  },
-  settingsButton: {
-    background: 'none',
-    border: '1px solid #2a2a5a',
-    borderRadius: 6,
-    color: '#6666aa',
-    fontSize: 13,
-    padding: '5px 12px',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    letterSpacing: '0.03em',
   },
   headerTitleGroup: {
     display: 'flex',
@@ -255,7 +298,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
   headerSubtitle: {
     fontSize: '13px',
-    color: '#6b6b9e',
     letterSpacing: '0.03em',
   },
   headerTitle: {
@@ -263,7 +305,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: '16px',
     letterSpacing: '0.06em',
     textTransform: 'uppercase',
-    color: '#7b96ff',
   },
   gridWrapper: {
     flex: 1,
@@ -276,35 +317,6 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     height: '100vh',
-    background: '#0f0f1a',
-  },
-  errorBox: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: '8px',
-    padding: '32px',
-    background: '#1e1e2e',
-    borderRadius: '12px',
-    border: '1px solid #3a2a2a',
-    maxWidth: 400,
-  },
-  retryButton: {
-    marginTop: 12,
-    padding: '8px 24px',
-    background: '#3a3a6a',
-    color: '#e0e0f0',
-    border: 'none',
-    borderRadius: '6px',
-    fontSize: '14px',
-  },
-  spinner: {
-    width: 32,
-    height: 32,
-    border: '3px solid #2a2a4a',
-    borderTopColor: '#7b96ff',
-    borderRadius: '50%',
-    animation: 'spin 0.8s linear infinite',
   },
   unknownWidget: {
     display: 'flex',

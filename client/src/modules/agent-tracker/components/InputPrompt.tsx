@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { InputRequest } from '../../../shared/types';
+import { useTheme } from '../../../app/ThemeContext';
 
 interface InputPromptProps {
   request: InputRequest;
@@ -7,6 +8,7 @@ interface InputPromptProps {
 }
 
 export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Element {
+  const { theme } = useTheme();
   const [value, setValue] = useState('');
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -36,16 +38,54 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.promptHeader}>
-        <span style={styles.promptIcon}>?</span>
-        <span style={styles.promptLabel}>Input Requested</span>
+    <div style={{
+      background: theme.bgCard,
+      border: `1px solid ${theme.accentAmber}44`,
+      borderLeft: `3px solid ${theme.accentAmber}`,
+      borderRadius: '6px',
+      padding: '12px',
+      marginBottom: '8px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <span style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 18,
+          height: 18,
+          borderRadius: '50%',
+          background: theme.accentAmber + '33',
+          color: theme.accentAmber,
+          fontSize: '11px',
+          fontWeight: 700,
+          flexShrink: 0,
+        }}>?</span>
+        <span style={{ fontSize: '12px', fontWeight: 700, color: theme.accentAmber, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          Input Requested
+        </span>
       </div>
 
-      <div style={styles.promptText}>{request.prompt}</div>
+      <div style={{ fontSize: '13px', color: theme.textSecondary, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+        {request.prompt}
+      </div>
 
       {request.context && (
-        <pre style={styles.context}>{request.context}</pre>
+        <pre style={{
+          fontSize: '11px',
+          color: theme.textSubdued,
+          background: theme.bgCodeBlock,
+          borderRadius: '4px',
+          padding: '8px',
+          overflow: 'auto',
+          maxHeight: 120,
+          fontFamily: 'monospace',
+          margin: 0,
+          whiteSpace: 'pre-wrap',
+          wordBreak: 'break-all',
+        }}>{request.context}</pre>
       )}
 
       <textarea
@@ -54,16 +94,36 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Type your response… (Ctrl+Enter to send)"
-        style={styles.textarea}
+        style={{
+          width: '100%',
+          background: theme.bgInput,
+          border: `1px solid ${theme.borderStd}`,
+          borderRadius: '4px',
+          color: theme.textPrimary,
+          fontFamily: 'system-ui, sans-serif',
+          fontSize: '13px',
+          padding: '8px',
+          resize: 'vertical',
+          outline: 'none',
+          lineHeight: 1.5,
+        }}
         rows={3}
         disabled={sending}
       />
 
-      <div style={styles.actions}>
-        <span style={styles.hint}>Ctrl+Enter to send</span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={{ fontSize: '11px', color: theme.textHint }}>Ctrl+Enter to send</span>
         <button
           style={{
-            ...styles.sendButton,
+            padding: '6px 16px',
+            background: theme.accentAmber,
+            color: theme.bgPage,
+            border: 'none',
+            borderRadius: '5px',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            transition: 'opacity 0.15s',
             opacity: sending || !value.trim() ? 0.5 : 1,
           }}
           onClick={() => void handleSend()}
@@ -75,95 +135,3 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
     </div>
   );
 }
-
-const styles: Record<string, React.CSSProperties> = {
-  container: {
-    background: '#1a1a2e',
-    border: '1px solid #f0b42944',
-    borderLeft: '3px solid #f0b429',
-    borderRadius: '6px',
-    padding: '12px',
-    marginBottom: '8px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '8px',
-  },
-  promptHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-  },
-  promptIcon: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 18,
-    height: 18,
-    borderRadius: '50%',
-    background: '#f0b42933',
-    color: '#f0b429',
-    fontSize: '11px',
-    fontWeight: 700,
-    flexShrink: 0,
-  },
-  promptLabel: {
-    fontSize: '12px',
-    fontWeight: 700,
-    color: '#f0b429',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-  },
-  promptText: {
-    fontSize: '13px',
-    color: '#d0d0e8',
-    lineHeight: 1.5,
-    whiteSpace: 'pre-wrap',
-    wordBreak: 'break-word',
-  },
-  context: {
-    fontSize: '11px',
-    color: '#8888aa',
-    background: '#0f0f1a',
-    borderRadius: '4px',
-    padding: '8px',
-    overflow: 'auto',
-    maxHeight: 120,
-    fontFamily: 'monospace',
-    margin: 0,
-    whiteSpace: 'pre-wrap',
-    wordBreak: 'break-all',
-  },
-  textarea: {
-    width: '100%',
-    background: '#0f0f1a',
-    border: '1px solid #2a2a4a',
-    borderRadius: '4px',
-    color: '#e0e0f0',
-    fontFamily: 'system-ui, sans-serif',
-    fontSize: '13px',
-    padding: '8px',
-    resize: 'vertical',
-    outline: 'none',
-    lineHeight: 1.5,
-  },
-  actions: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  hint: {
-    fontSize: '11px',
-    color: '#4a4a6e',
-  },
-  sendButton: {
-    padding: '6px 16px',
-    background: '#f0b429',
-    color: '#0f0f1a',
-    border: 'none',
-    borderRadius: '5px',
-    fontSize: '13px',
-    fontWeight: 700,
-    cursor: 'pointer',
-    transition: 'opacity 0.15s',
-  },
-};

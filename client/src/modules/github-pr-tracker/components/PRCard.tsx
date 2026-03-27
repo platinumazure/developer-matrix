@@ -1,6 +1,7 @@
 import React from 'react';
 import type { PullRequest } from '../../../shared/types';
 import { timeAgo } from '../../../shared/types';
+import { useTheme } from '../../../app/ThemeContext';
 
 interface PRCardProps {
   pull: PullRequest;
@@ -10,6 +11,7 @@ type CIStatus = string | null;
 type PRState = string | null;
 
 function CIStatusBadge({ status }: { status: CIStatus }): JSX.Element | null {
+  const { theme } = useTheme();
   if (!status) return null;
 
   const lower = status.toLowerCase();
@@ -19,31 +21,26 @@ function CIStatusBadge({ status }: { status: CIStatus }): JSX.Element | null {
 
   if (lower === 'success' || lower === 'passed') {
     icon = '✓';
-    color = '#4caf84';
+    color = theme.accentGreen;
     label = 'CI passed';
   } else if (lower === 'failure' || lower === 'failed' || lower === 'error') {
     icon = '✗';
-    color = '#ff6b6b';
+    color = theme.accentRed;
     label = 'CI failed';
   } else if (lower === 'pending' || lower === 'running' || lower === 'in_progress') {
     icon = '●';
-    color = '#f0b429';
+    color = theme.accentAmber;
     label = 'CI running';
   } else {
     icon = '○';
-    color = '#6b6b8e';
+    color = theme.textSubdued;
     label = status;
   }
 
   return (
     <span
       title={label}
-      style={{
-        color,
-        fontSize: '13px',
-        fontWeight: 700,
-        flexShrink: 0,
-      }}
+      style={{ color, fontSize: '13px', fontWeight: 700, flexShrink: 0 }}
       aria-label={label}
     >
       {icon}
@@ -52,6 +49,7 @@ function CIStatusBadge({ status }: { status: CIStatus }): JSX.Element | null {
 }
 
 function StateBadge({ state }: { state: PRState }): JSX.Element | null {
+  const { theme } = useTheme();
   if (!state) return null;
 
   const lower = state.toLowerCase();
@@ -59,17 +57,17 @@ function StateBadge({ state }: { state: PRState }): JSX.Element | null {
   let color: string;
 
   if (lower === 'open') {
-    background = '#4caf8422';
-    color = '#4caf84';
+    background = theme.accentGreen + '22';
+    color = theme.accentGreen;
   } else if (lower === 'merged') {
-    background = '#9b6bff22';
-    color = '#9b6bff';
+    background = theme.accentPurple + '22';
+    color = theme.accentPurple;
   } else if (lower === 'closed') {
-    background = '#ff6b6b22';
-    color = '#ff6b6b';
+    background = theme.accentRed + '22';
+    color = theme.accentRed;
   } else {
-    background = '#6b6b8e22';
-    color = '#6b6b8e';
+    background = theme.textSubdued + '22';
+    color = theme.textSubdued;
   }
 
   return (
@@ -92,6 +90,7 @@ function StateBadge({ state }: { state: PRState }): JSX.Element | null {
 }
 
 function AuthorAvatar({ author }: { author: string | null }): JSX.Element {
+  const { theme } = useTheme();
   const initials = author
     ? author
         .split(/[\s\-_]/)
@@ -101,7 +100,7 @@ function AuthorAvatar({ author }: { author: string | null }): JSX.Element {
     : '?';
 
   // Deterministic color from author name
-  const colors = ['#7b96ff', '#4caf84', '#f0b429', '#ff6b6b', '#9b6bff', '#36b0e0'];
+  const colors = [theme.accentBlue, theme.accentGreen, theme.accentAmber, theme.accentRed, theme.accentPurple, theme.accentCyan];
   const idx = author
     ? Array.from(author).reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % colors.length
     : 0;
@@ -131,98 +130,64 @@ function AuthorAvatar({ author }: { author: string | null }): JSX.Element {
 }
 
 export function PRCard({ pull }: PRCardProps): JSX.Element {
+  const { theme } = useTheme();
   const lastActivity = pull.last_comment_at ?? pull.last_review_at ?? pull.fetched_at;
   const repoLabel = pull.pr_number ? `${pull.repo} #${pull.pr_number}` : pull.repo;
 
   return (
-    <div style={styles.card}>
-      <div style={styles.topRow}>
+    <div style={{
+      background: theme.bgCard,
+      border: `1px solid ${theme.borderStd}`,
+      borderRadius: '6px',
+      padding: '10px 12px',
+      marginBottom: '8px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+      transition: 'border-color 0.15s',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
         <AuthorAvatar author={pull.author} />
-        <div style={styles.titleGroup}>
+        <div style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
           {pull.url ? (
             <a
               href={pull.url}
               target="_blank"
               rel="noopener noreferrer"
-              style={styles.title}
+              style={{
+                fontSize: '13px',
+                fontWeight: 600,
+                color: theme.textSecondary,
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+                lineHeight: 1.4,
+              }}
               title={pull.title ?? undefined}
             >
               {pull.title ?? '(no title)'}
             </a>
           ) : (
-            <span style={styles.title}>{pull.title ?? '(no title)'}</span>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: theme.textSecondary }}>
+              {pull.title ?? '(no title)'}
+            </span>
           )}
         </div>
         <CIStatusBadge status={pull.ci_status} />
       </div>
 
-      <div style={styles.bottomRow}>
-        <span style={styles.repo}>{repoLabel}</span>
-        <div style={styles.badges}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+        <span style={{ fontSize: '11px', color: theme.textFaint, fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {repoLabel}
+        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
           <StateBadge state={pull.state} />
           {lastActivity && (
-            <span style={styles.time}>{timeAgo(lastActivity)}</span>
+            <span style={{ fontSize: '11px', color: theme.textSubdued }}>{timeAgo(lastActivity)}</span>
           )}
         </div>
       </div>
     </div>
   );
 }
-
-const styles: Record<string, React.CSSProperties> = {
-  card: {
-    background: '#16213e',
-    border: '1px solid #2a2a4a',
-    borderRadius: '6px',
-    padding: '10px 12px',
-    marginBottom: '8px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '8px',
-    transition: 'border-color 0.15s',
-  },
-  topRow: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '8px',
-  },
-  titleGroup: {
-    flex: 1,
-    overflow: 'hidden',
-    minWidth: 0,
-  },
-  title: {
-    fontSize: '13px',
-    fontWeight: 600,
-    color: '#d0d0f0',
-    display: '-webkit-box',
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: 'vertical',
-    overflow: 'hidden',
-    lineHeight: 1.4,
-  },
-  bottomRow: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '8px',
-  },
-  repo: {
-    fontSize: '11px',
-    color: '#5a5a8e',
-    fontFamily: 'monospace',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  badges: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    flexShrink: 0,
-  },
-  time: {
-    fontSize: '11px',
-    color: '#6b6b8e',
-  },
-};
