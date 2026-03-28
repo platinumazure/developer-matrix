@@ -3,6 +3,7 @@
 //
 // Handles:
 //   SessionStart      — upsert session (create)
+//   UserPromptSubmit  — upsert session (reset to active when user sends a message)
 //   PreToolUse        — activity heartbeat (async)
 //   PostToolUse       — activity heartbeat (async)
 //   PermissionRequest — blocks for user permission decision via command bus
@@ -200,8 +201,8 @@ if (hookEventName !== 'SessionEnd') {
   }).catch(() => null);
 }
 
-// SessionStart — session already upserted above, nothing more to do
-if (hookEventName === 'SessionStart') {
+// SessionStart / UserPromptSubmit — session already upserted above as active, nothing more to do
+if (hookEventName === 'SessionStart' || hookEventName === 'UserPromptSubmit') {
   process.exit(0);
 }
 
