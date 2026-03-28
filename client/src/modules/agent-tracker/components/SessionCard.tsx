@@ -1,15 +1,18 @@
 import React from 'react';
-import type { AgentSession } from '../../../shared/types';
+import type { AgentSession, InputRequest } from '../../../shared/types';
 import { timeAgo } from '../../../shared/types';
 import { useTheme } from '../../../app/ThemeContext';
+import { InputPrompt } from './InputPrompt';
 
 interface SessionCardProps {
   session: AgentSession;
   onDelete(id: string): void;
-  hasPendingInput: boolean;
+  pendingRequests: InputRequest[];
+  onRespond(commandId: string, response: string): void;
 }
 
-export function SessionCard({ session, onDelete, hasPendingInput }: SessionCardProps): JSX.Element {
+export function SessionCard({ session, onDelete, pendingRequests, onRespond }: SessionCardProps): JSX.Element {
+  const hasPendingInput = pendingRequests.length > 0;
   const { theme } = useTheme();
 
   const STATUS_COLORS: Record<AgentSession['status'], string> = {
@@ -119,6 +122,13 @@ export function SessionCard({ session, onDelete, hasPendingInput }: SessionCardP
           </span>
         </div>
       )}
+
+      {pendingRequests.map((req) => (
+        <React.Fragment key={req.commandId}>
+          <div style={{ borderTop: `1px solid ${theme.borderSubtle}`, margin: '2px -12px 0' }} />
+          <InputPrompt request={req} onRespond={onRespond} embedded />
+        </React.Fragment>
+      ))}
     </div>
   );
 }

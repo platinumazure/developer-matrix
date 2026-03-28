@@ -3,7 +3,6 @@ import type { WidgetProps } from '../../app/ModuleRegistry';
 import { WidgetFrame } from '../../shared/WidgetFrame';
 import { useAgentSessions } from './hooks/useAgentSessions';
 import { SessionCard } from './components/SessionCard';
-import { InputPrompt } from './components/InputPrompt';
 import { deleteSession } from './api';
 import { useTheme } from '../../app/ThemeContext';
 
@@ -65,23 +64,15 @@ export function AgentTrackerWidget({ moduleInfo }: WidgetProps): JSX.Element {
             const pendingForSession = Array.from(pendingRequests.values()).filter(
               (req) => req.sessionId === session.id
             );
-            const hasPending = pendingForSession.length > 0;
 
             return (
-              <div key={session.id}>
-                <SessionCard
-                  session={session}
-                  onDelete={(id) => void handleDelete(id)}
-                  hasPendingInput={hasPending}
-                />
-                {pendingForSession.map((req) => (
-                  <InputPrompt
-                    key={req.commandId}
-                    request={req}
-                    onRespond={(commandId, response) => void respond(commandId, response)}
-                  />
-                ))}
-              </div>
+              <SessionCard
+                key={session.id}
+                session={session}
+                onDelete={(id) => void handleDelete(id)}
+                pendingRequests={pendingForSession}
+                onRespond={(commandId, response) => void respond(commandId, response)}
+              />
             );
           })}
         </div>

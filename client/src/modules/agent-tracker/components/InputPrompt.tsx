@@ -5,9 +5,10 @@ import { useTheme } from '../../../app/ThemeContext';
 interface InputPromptProps {
   request: InputRequest;
   onRespond(commandId: string, response: string): void;
+  embedded?: boolean;
 }
 
-export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Element {
+export function InputPrompt({ request, onRespond, embedded }: InputPromptProps): JSX.Element {
   const { theme } = useTheme();
   const [value, setValue] = useState('');
   const [sending, setSending] = useState(false);
@@ -51,7 +52,13 @@ export function InputPrompt({ request, onRespond }: InputPromptProps): JSX.Eleme
   };
 
   return (
-    <div style={{
+    <div style={embedded ? {
+      borderLeft: `3px solid ${theme.accentAmber}`,
+      paddingLeft: '10px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+    } : {
       background: theme.bgCard,
       border: `1px solid ${theme.accentAmber}44`,
       borderLeft: `3px solid ${theme.accentAmber}`,
