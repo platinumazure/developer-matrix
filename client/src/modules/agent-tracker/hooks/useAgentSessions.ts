@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentSession, InputRequest } from '../../../shared/types';
 import { useSSE } from '../../../app/SSEProvider';
-import { getSessions, respondToCommand } from '../api';
+import { getSessions, respondToCommand, patchSession } from '../api';
 
 interface UseAgentSessionsResult {
   sessions: AgentSession[];
@@ -16,6 +16,8 @@ export function useAgentSessions(): UseAgentSessionsResult {
   const [loading, setLoading] = useState(true);
   const { subscribe } = useSSE();
   const isMounted = useRef(true);
+  const pendingRequestsRef = useRef(pendingRequests);
+  useEffect(() => { pendingRequestsRef.current = pendingRequests; }, [pendingRequests]);
 
   const fetchSessions = useCallback(async () => {
     try {
@@ -98,7 +100,11 @@ export function useAgentSessions(): UseAgentSessionsResult {
 
   const respond = useCallback(
     async (commandId: string, response: string) => {
+      const req = pendingRequestsRef.current.get(commandId);
       await respondToCommand(commandId, response);
+      if (req?.sessionId) {
+        await patchSession(req.sessionId, { status: 'active' }).catch(() => null);
+      }
       setPendingRequests((prev) => {
         if (!prev.has(commandId)) return prev;
         const next = new Map(prev);
