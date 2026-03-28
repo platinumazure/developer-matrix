@@ -276,6 +276,27 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
 
       ctx.commandBus.complete(id, { userInput: response });
       untrackPermission(id);
+
+      // Mark the session active so the card reflects the agent is running again.
+      try {
+        const payload = JSON.parse(command.payload) as Record<string, unknown>;
+        const sessionId = payload.sessionId as string | undefined;
+        if (sessionId) {
+          const now = new Date().toISOString();
+          ctx.db.run(
+            `UPDATE mod_agent_tracker_sessions SET status = 'active', last_activity_at = ? WHERE id = ?`,
+            [now, sessionId],
+          );
+          const updated = ctx.db.queryOne<SessionRow>(
+            `SELECT * FROM mod_agent_tracker_sessions WHERE id = ?`,
+            [sessionId],
+          );
+          if (updated) ctx.sse.emit('session-updated', updated);
+        }
+      } catch {
+        // non-critical — session status update is best-effort
+      }
+
       ctx.sse.emit('input-responded', { commandId: id });
       res.status(200).json({ ok: true });
     } catch (err) {
