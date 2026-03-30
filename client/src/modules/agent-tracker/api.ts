@@ -27,17 +27,6 @@ export async function getCommand(id: string): Promise<CommandRecord> {
   return res.json() as Promise<CommandRecord>;
 }
 
-export async function patchSession(id: string, body: Record<string, unknown>): Promise<void> {
-  const res = await fetch(`${BASE}/sessions/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    throw new Error(`patchSession failed: ${res.status} ${res.statusText}`);
-  }
-}
-
 export async function respondToCommand(commandId: string, response: string): Promise<void> {
   const res = await fetch(`${BASE}/commands/${encodeURIComponent(commandId)}/respond`, {
     method: 'POST',

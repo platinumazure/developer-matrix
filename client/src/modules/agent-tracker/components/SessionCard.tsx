@@ -28,7 +28,7 @@ export function SessionCard({ session, onDelete, pendingRequests, onRespond }: S
   };
 
   const statusColor = STATUS_COLORS[session.status] ?? theme.textSubdued;
-  const displayName = session.display_name ?? session.agent_type;
+  const displayName = session.display_name ?? session.agent_app;
   const lastActivity = session.last_activity_at ?? session.started_at;
 
   return (
@@ -111,7 +111,7 @@ export function SessionCard({ session, onDelete, pendingRequests, onRespond }: S
       )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: '11px', color: theme.textFaint, fontFamily: 'monospace' }}>{session.agent_type}</span>
+        <span style={{ fontSize: '11px', color: theme.textFaint, fontFamily: 'monospace' }}>{session.agent_app}{session.agent_name ? ` / ${session.agent_name}` : ''}</span>
         <span style={{ fontSize: '11px', color: theme.textSubdued }}>{timeAgo(lastActivity)}</span>
       </div>
 

@@ -3,13 +3,14 @@ import type { ModuleContext } from '../../platform/types';
 
 interface SessionRow {
   id: string;
-  agent_type: string;
+  agent_app: string;
+  agent_name: string | null;
   display_name: string | null;
+  model: string | null;
   status: string;
   cwd: string | null;
   started_at: string;
   last_activity_at: string | null;
-  metadata: string | null;
   last_error: string | null;
 }
 
@@ -57,19 +58,23 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
     }
   });
 
-  // POST /sessions — upsert a session
-  router.post('/sessions', (req, res) => {
+  // PUT /sessions/:id — upsert a session
+  router.put('/sessions/:id', (req, res) => {
     try {
-      const { id, agentType, displayName, cwd, metadata } = req.body as {
-        id: string;
-        agentType: string;
+      const { id } = req.params;
+      const { agentApp, agentName, model, displayName, cwd, status, last_error, hookEvent } = req.body as {
+        agentApp: string;
+        agentName?: string | null;
+        model?: string | null;
         displayName?: string;
         cwd?: string;
-        metadata?: unknown;
+        status?: string;
+        last_error?: string;
+        hookEvent?: string;
       };
 
-      if (!id || !agentType) {
-        res.status(400).json({ error: 'id and agentType are required' });
+      if (!agentApp) {
+        res.status(400).json({ error: 'agentApp is required' });
         return;
       }
 
@@ -82,68 +87,28 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
       if (existing) {
         ctx.db.run(
           `UPDATE mod_agent_tracker_sessions
-           SET agent_type = ?, display_name = ?, cwd = ?, status = 'active', last_activity_at = ?, metadata = ?
+           SET agent_app = ?, agent_name = ?, display_name = ?, model = ?, status = ?, cwd = ?, last_activity_at = ?, last_error = ?
            WHERE id = ?`,
           [
-            agentType,
-            displayName ?? existing.display_name,
-            cwd ?? existing.cwd,
+            agentApp,
+            'agentName' in req.body ? (agentName ?? null) : existing.agent_name,
+            'displayName' in req.body ? (displayName ?? null) : existing.display_name,
+            'model' in req.body ? (model ?? null) : existing.model,
+            'status' in req.body ? (status ?? existing.status) : existing.status,
+            'cwd' in req.body ? (cwd ?? null) : existing.cwd,
             now,
-            metadata !== undefined ? JSON.stringify(metadata) : existing.metadata,
+            'last_error' in req.body ? (last_error ?? null) : existing.last_error,
             id,
           ],
         );
       } else {
+        const resolvedDisplayName = displayName
+          ?? (cwd ? cwd.replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? id.slice(0, 8) : id.slice(0, 8));
         ctx.db.run(
           `INSERT INTO mod_agent_tracker_sessions
-           (id, agent_type, display_name, status, cwd, started_at, last_activity_at, metadata, last_error)
-           VALUES (?, ?, ?, 'active', ?, ?, ?, ?, NULL)`,
-          [id, agentType, displayName ?? null, cwd ?? null, now, now, metadata !== undefined ? JSON.stringify(metadata) : null],
-        );
-      }
-
-      const session = ctx.db.queryOne<SessionRow>(
-        `SELECT * FROM mod_agent_tracker_sessions WHERE id = ?`,
-        [id],
-      );
-      ctx.sse.emit('session-updated', session);
-      res.status(200).json(session);
-    } catch (err) {
-      ctx.logger.error('POST /sessions failed', err);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  });
-
-  // PATCH /sessions/:id
-  router.patch('/sessions/:id', (req, res) => {
-    try {
-      const { id } = req.params;
-      const existing = ctx.db.queryOne<SessionRow>(
-        `SELECT * FROM mod_agent_tracker_sessions WHERE id = ?`,
-        [id],
-      );
-
-      if (!existing) {
-        res.status(404).json({ error: 'Session not found' });
-        return;
-      }
-
-      const allowedFields = ['status', 'last_activity_at', 'last_error', 'metadata'] as const;
-      const setClauses: string[] = [];
-      const values: unknown[] = [];
-
-      for (const field of allowedFields) {
-        if (field in req.body) {
-          setClauses.push(`${field} = ?`);
-          values.push(field === 'metadata' ? JSON.stringify(req.body[field]) : req.body[field]);
-        }
-      }
-
-      if (setClauses.length > 0) {
-        values.push(id);
-        ctx.db.run(
-          `UPDATE mod_agent_tracker_sessions SET ${setClauses.join(', ')} WHERE id = ?`,
-          values,
+           (id, agent_app, agent_name, display_name, model, status, cwd, started_at, last_activity_at, last_error)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, agentApp, agentName ?? null, resolvedDisplayName, model ?? null, status ?? 'active', cwd ?? null, now, now],
         );
       }
 
@@ -156,13 +121,13 @@ export function registerRoutes(router: Router, ctx: ModuleContext): void {
       // PostToolUse fires after the tool executes (after permission was decided).
       // If a permission-request command is still pending at this point, the user
       // responded via the terminal rather than Developer Matrix — cancel it.
-      if (req.body.hookEvent === 'PostToolUse') {
+      if (hookEvent === 'PostToolUse') {
         cancelPermissionForSession(id);
       }
 
-      res.json(session);
+      res.status(200).json(session);
     } catch (err) {
-      ctx.logger.error('PATCH /sessions/:id failed', err);
+      ctx.logger.error('PUT /sessions/:id failed', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   });

@@ -45,6 +45,8 @@ const hookEventName = payload.hook_event_name ?? '';
 const sessionId = payload.session_id ?? '';
 const message = payload.message ?? '';
 const cwd = payload.cwd ?? '';
+const agentName = payload.agent_type ?? null;  // Claude Code's named agent (their field is confusingly named agent_type)
+const model = payload.model ?? null;
 
 log(`${hookEventName || '(no event)'} session=${sessionId.slice(0, 8)} tool=${payload.tool_name ?? ''} cwd=${cwd}`);
 
@@ -70,9 +72,9 @@ async function get(path) {
   return res.json().catch(() => null);
 }
 
-async function patch(path, body) {
+async function put(path, body) {
   const res = await fetch(`${MATRIX_URL}${path}`, {
-    method: 'PATCH',
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -189,20 +191,25 @@ if (shouldCancelStale) {
   await cancelStaleCommand();
 }
 
-// Upsert session on every event so sessions are created even if SessionStart
-// was missed (e.g. hooks added after the session started).
-if (hookEventName !== 'SessionEnd') {
-  await post('/api/modules/agent-tracker/sessions', {
-    id: sessionId,
-    agentType: 'claude-code',
-    displayName: cwd ? cwd.split(/[\\/]/).pop() : sessionId.slice(0, 8),
+// SessionStart — full upsert with all available fields
+if (hookEventName === 'SessionStart') {
+  await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+    agentApp: 'claude-code',
+    agentName,
+    model,
+    displayName: cwd ? cwd.replace(/\\/g, '/').split('/').filter(Boolean).pop() : sessionId.slice(0, 8),
     cwd,
-    metadata: { hookPayload: payload },
   }).catch(() => null);
+  process.exit(0);
 }
 
-// SessionStart / UserPromptSubmit — session already upserted above as active, nothing more to do
-if (hookEventName === 'SessionStart' || hookEventName === 'UserPromptSubmit') {
+// UserPromptSubmit — reset to active
+if (hookEventName === 'UserPromptSubmit') {
+  await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+    agentApp: 'claude-code',
+    cwd,
+    status: 'active',
+  }).catch(() => null);
   process.exit(0);
 }
 
@@ -214,27 +221,44 @@ if (hookEventName === 'SessionEnd') {
 
 // Stop — mark session stopped
 if (hookEventName === 'Stop') {
-  await patch(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+  await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+    agentApp: 'claude-code',
     status: 'stopped',
     last_error: message || undefined,
   }).catch(() => null);
   process.exit(0);
 }
 
-// PreToolUse / PostToolUse — activity heartbeat
-if (hookEventName === 'PreToolUse' || hookEventName === 'PostToolUse') {
-  await patch(`/api/modules/agent-tracker/sessions/${sessionId}`, {
-    last_activity_at: new Date().toISOString(),
-    hookEvent: hookEventName,
+// PreToolUse — activity heartbeat
+if (hookEventName === 'PreToolUse') {
+  await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+    agentApp: 'claude-code',
+    cwd,
   }).catch(() => null);
   process.exit(0);
 }
 
-// PermissionRequest — block for user decision, return as hookSpecificOutput
+// PostToolUse — activity heartbeat + permission auto-cancel trigger
+if (hookEventName === 'PostToolUse') {
+  await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+    agentApp: 'claude-code',
+    cwd,
+    hookEvent: 'PostToolUse',
+  }).catch(() => null);
+  process.exit(0);
+}
+
+// PermissionRequest — mark waiting, block for user decision, return as hookSpecificOutput
 if (hookEventName === 'PermissionRequest') {
   try {
     const toolName = payload.tool_name ?? '';
     const toolInput = payload.tool_input ?? {};
+
+    await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+      agentApp: 'claude-code',
+      cwd,
+      status: 'waiting',
+    }).catch(() => null);
 
     log(`PermissionRequest starting submitAndPoll for tool=${toolName}`);
     const result = await submitAndPoll('permission-request', {

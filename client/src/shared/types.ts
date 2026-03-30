@@ -34,13 +34,14 @@ export interface CommandRecord {
 // Agent tracker types
 export interface AgentSession {
   id: string;
-  agent_type: string;
+  agent_app: string;
+  agent_name: string | null;
   display_name: string | null;
+  model: string | null;
   status: 'active' | 'waiting' | 'stopped';
   cwd: string | null;
   started_at: string;
   last_activity_at: string | null;
-  metadata: string | null;
   last_error: string | null;
 }
 
