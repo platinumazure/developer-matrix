@@ -282,8 +282,21 @@ if (hookEventName === 'PermissionRequest') {
         : { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } };
       process.stdout.write(JSON.stringify(output));
     }
+
+    // Reset to active for any non-dashboard outcome (timeout, cancelled, failed, null).
+    // Dashboard responds are handled server-side in POST /commands/:id/respond.
+    if (result?.status !== 'completed') {
+      await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+        agentApp: 'claude-code',
+        status: 'active',
+      }).catch(() => null);
+    }
   } catch (err) {
     log(`PermissionRequest error: ${err}`);
+    await put(`/api/modules/agent-tracker/sessions/${sessionId}`, {
+      agentApp: 'claude-code',
+      status: 'active',
+    }).catch(() => null);
   }
   process.exit(0);
 }
